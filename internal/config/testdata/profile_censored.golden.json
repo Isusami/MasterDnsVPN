@@ -23,6 +23,8 @@
   "ResolverBalancingStrategy": 2,
   "PacketDuplicationCount": 4,
   "SetupPacketDuplicationCount": 4,
+  "MinDup": 4,
+  "MaxDup": 4,
   "StreamResolverFailoverResendThreshold": 2,
   "StreamResolverFailoverCooldownSec": 2.5,
   "RecheckInactiveServersEnabled": true,
