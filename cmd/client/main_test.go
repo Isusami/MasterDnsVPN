@@ -79,6 +79,26 @@ func TestParseClientCLIArgsAcceptsJSONBase64Mode(t *testing.T) {
 	}
 }
 
+func TestParseClientCLIArgsAcceptsScanResolversFlag(t *testing.T) {
+	opts, _, err := parseClientCLIArgs([]string{"-scan-resolvers"}, &bytes.Buffer{})
+	if err != nil {
+		t.Fatalf("parseClientCLIArgs returned error: %v", err)
+	}
+	if !opts.scanResolvers {
+		t.Fatal("expected scanResolvers flag to be set")
+	}
+}
+
+func TestParseClientCLIArgsScanResolversDefaultsToFalse(t *testing.T) {
+	opts, _, err := parseClientCLIArgs(nil, &bytes.Buffer{})
+	if err != nil {
+		t.Fatalf("parseClientCLIArgs returned error: %v", err)
+	}
+	if opts.scanResolvers {
+		t.Fatal("expected scanResolvers default to be false")
+	}
+}
+
 func TestParseClientCLIArgsIgnoresExecutableInjectedAsPositionalConfig(t *testing.T) {
 	withClientTestArgs(t, []string{"/data/data/com.termux/files/home/MasterDNS/MasterDnsVPN_Client_Termux_ARM64"}, func() {
 		opts, overrides, err := parseClientCLIArgs([]string{"/data/data/com.termux/files/home/MasterDNS/MasterDnsVPN_Client_Termux_ARM64"}, &bytes.Buffer{})
