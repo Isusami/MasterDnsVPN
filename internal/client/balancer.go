@@ -2044,6 +2044,35 @@ func (b *Balancer) lossScoreLocked(idx int) uint64 {
 	return (lost * 1000) / sent
 }
 
+// LossScore returns the per-resolver loss score in permille (parts per
+// thousand) for the resolver identified by serverKey. The returned shape is a
+// uint64 permille value in the range [0, 1000]: 0 means no loss observed,
+// higher values mean more loss. The neutral / initial-probation value is 200,
+// returned when the resolver is unknown or has fewer than 5 sent samples
+// (matches the existing locked helper).
+//
+// This exposes lossScoreLocked through a key-based public API so that callers
+// outside balancer.go (e.g. the planner in async_runtime.go) can read the loss
+// signal without taking the balancer's lock manually. Adaptive duplication
+// (see B3) consumes this score as the lossRate input via the conversion
+//
+//	lossRate := float64(LossScore(key)) / 1000.0
+//
+// B1 and B3 must use this identifier; do not introduce a parallel "LossRate"
+// shape.
+func (b *Balancer) LossScore(serverKey string) uint64 {
+	if b == nil {
+		return 200
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	idx, ok := b.indexByKey[serverKey]
+	if !ok {
+		return 200
+	}
+	return b.lossScoreLocked(idx)
+}
+
 func (b *Balancer) latencyScoreLocked(idx int) uint64 {
 	if idx < 0 || idx >= len(b.stats) || b.stats[idx] == nil {
 		return 999000
