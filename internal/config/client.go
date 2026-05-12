@@ -47,6 +47,13 @@ type ClientConfig struct {
 	ResolverBalancingStrategy             int               `toml:"RESOLVER_BALANCING_STRATEGY"`
 	PacketDuplicationCount                int               `toml:"PACKET_DUPLICATION_COUNT"`
 	SetupPacketDuplicationCount           int               `toml:"SETUP_PACKET_DUPLICATION_COUNT"`
+	// MinDup / MaxDup bound the adaptive per-resolver duplication count
+	// applied by the planner to stream data traffic. Both are clamped to
+	// [1, 10]. When either is left unset (zero), it defaults to the
+	// post-finalize PacketDuplicationCount, which keeps adaptive
+	// duplication a no-op until the operator opts in by widening the range.
+	MinDup                                int               `toml:"MIN_DUP"`
+	MaxDup                                int               `toml:"MAX_DUP"`
 	StreamResolverFailoverResendThreshold int               `toml:"STREAM_RESOLVER_FAILOVER_RESEND_THRESHOLD"`
 	StreamResolverFailoverCooldownSec     float64           `toml:"STREAM_RESOLVER_FAILOVER_COOLDOWN"`
 	RecheckInactiveServersEnabled         bool              `toml:"RECHECK_INACTIVE_SERVERS_ENABLED"`
@@ -392,6 +399,26 @@ func finalizeClientConfig(cfg ClientConfig) (ClientConfig, error) {
 
 	cfg.PacketDuplicationCount = clampInt(defaultIntBelow(cfg.PacketDuplicationCount, 1, 2), 1, 10)
 	cfg.SetupPacketDuplicationCount = clampInt(defaultIntBelow(cfg.SetupPacketDuplicationCount, 1, max(2, cfg.PacketDuplicationCount)), cfg.PacketDuplicationCount, 12)
+	// MIN_DUP / MAX_DUP default to the effective PacketDuplicationCount so
+	// the adaptive clamp degenerates to the existing fixed-count behavior
+	// until an operator explicitly widens the range. Bounds are [1, 10] to
+	// match the existing PacketDuplicationCount clamp. "Unset" means
+	// exactly zero (TOML default for missing keys). Negative or out-of-range
+	// values are clamped via clampInt rather than treated as unset. If
+	// MIN_DUP > MAX_DUP after clamping (operator misconfiguration), fall
+	// back to the effective PacketDuplicationCount for both.
+	if cfg.MinDup == 0 {
+		cfg.MinDup = cfg.PacketDuplicationCount
+	}
+	if cfg.MaxDup == 0 {
+		cfg.MaxDup = cfg.PacketDuplicationCount
+	}
+	cfg.MinDup = clampInt(cfg.MinDup, 1, 10)
+	cfg.MaxDup = clampInt(cfg.MaxDup, 1, 10)
+	if cfg.MinDup > cfg.MaxDup {
+		cfg.MinDup = cfg.PacketDuplicationCount
+		cfg.MaxDup = cfg.PacketDuplicationCount
+	}
 	cfg.StreamResolverFailoverResendThreshold = clampInt(defaultIntBelow(cfg.StreamResolverFailoverResendThreshold, 1, 2), 1, 256)
 	cfg.StreamResolverFailoverCooldownSec = clampFloat(defaultFloatAtMostZero(cfg.StreamResolverFailoverCooldownSec, 2.5), 0.1, 120.0)
 	cfg.AutoDisableTimeoutWindowSeconds = clampFloat(defaultFloatAtMostZero(cfg.AutoDisableTimeoutWindowSeconds, 30.0), 1.0, 86400.0)

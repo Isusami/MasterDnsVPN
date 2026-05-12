@@ -544,6 +544,21 @@ func (c *Client) asyncPlanEncodeWorker(ctx context.Context, id int) {
 			if targetCount < 1 {
 				targetCount = 1
 			}
+			// Series B / U1.5: apply adaptive per-resolver duplication. The
+			// balancer returns `targetCount` unchanged for setup-class and
+			// non-stream-data traffic, so SetupPacketDuplicationCount keeps
+			// flooring those types. For data-like stream traffic the count
+			// is clamped to [MIN_DUP, MAX_DUP] based on the preferred
+			// resolver's LossScore (sustained-healthy window enforces
+			// conservatism on decreases). Wire site is the planner — the
+			// dispatcher continues to only forward dupCount.
+			targetCount = c.balancer.AdaptiveDuplicationCount(
+				task.opts.PacketType,
+				task.opts.StreamID,
+				targetCount,
+				c.cfg.MinDup,
+				c.cfg.MaxDup,
+			)
 
 			var (
 				conns []Connection
