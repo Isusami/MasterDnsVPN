@@ -93,6 +93,7 @@ type clientCLIOptions struct {
 	resolversPath string
 	showVersion   bool
 	showHelp      bool
+	scanResolvers bool
 	domainsShort  string
 	keyShort      string
 }
@@ -124,6 +125,8 @@ func newClientFlagSet(output io.Writer) (*flag.FlagSet, *clientCLIOptions, *conf
 
 	fs.BoolVar(&opts.showHelp, "help", false, "Show help and exit")
 	fs.BoolVar(&opts.showHelp, "h", false, "Alias for -help")
+
+	fs.BoolVar(&opts.scanResolvers, "scan-resolvers", false, "Probe the configured resolver list once and write surviving resolvers to stdout, then exit")
 
 	fs.StringVar(&opts.domainsShort, "d", "", "Alias for -domains (comma separated)")
 	fs.StringVar(&opts.keyShort, "k", "", "Alias for -encryption-key")
@@ -237,6 +240,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Client startup failed: %v\n", err)
 		waitForExitInput()
 		os.Exit(1)
+	}
+
+	if opts.scanResolvers {
+		scanCtx, scanStop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer scanStop()
+		os.Exit(client.ScanResolvers(scanCtx, app, os.Stdout, os.Stderr))
 	}
 
 	app.PrintBanner()
